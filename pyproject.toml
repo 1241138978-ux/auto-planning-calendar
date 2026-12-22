@@ -1,0 +1,14 @@
+[project]
+name = "auto-planning-calendar"
+version = "0.1.0"
+description = "自动规划日历：基于自然语言输入的本地命令行日历工具"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+auto-planning-calendar = "auto_planning_calendar:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

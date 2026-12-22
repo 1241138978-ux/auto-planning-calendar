@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Test and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Lint and type check caches
+.ruff_cache/
+.mypy_cache/
+
+# Build output
+build/
+dist/
+wheels/
+
+# OS and editor
+.DS_Store
+.idea/
+.vscode/
