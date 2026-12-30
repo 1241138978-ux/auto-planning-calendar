@@ -67,6 +67,60 @@ def test_month_day_in_past_rolls_to_next_year():
     assert event.start == datetime(2027, 1, 1, 9, 0)
 
 
+def test_days_ahead_expression():
+    event = parse("3天后 10:00 开会")
+
+    assert event.title == "开会"
+    assert event.start == datetime(2026, 12, 25, 10, 0)
+
+
+def test_weeks_ahead_expression():
+    event = parse("2周后 9:00 例会")
+
+    assert event.title == "例会"
+    assert event.start == datetime(2027, 1, 5, 9, 0)
+
+
+def test_next_month_day_expression():
+    event = parse("下个月5号 10:00 交报告")
+
+    assert event.title == "交报告"
+    assert event.start == datetime(2027, 1, 5, 10, 0)
+
+
+def test_next_next_week_weekday():
+    event = parse("下下周一 10:00 例会")
+
+    assert event.title == "例会"
+    assert event.start == datetime(2027, 1, 4, 10, 0)
+
+
+def test_tonight_uses_evening_period():
+    event = parse("今晚8点 写作业")
+
+    assert event.title == "写作业"
+    assert event.start == datetime(2026, 12, 22, 20, 0)
+
+
+def test_tomorrow_evening_uses_evening_period():
+    event = parse("明晚8点 看电影")
+
+    assert event.title == "看电影"
+    assert event.start == datetime(2026, 12, 23, 20, 0)
+
+
+def test_tomorrow_morning_uses_morning_period():
+    event = parse("明早9点 跑步")
+
+    assert event.title == "跑步"
+    assert event.start == datetime(2026, 12, 23, 9, 0)
+
+
+def test_invalid_next_month_day_raises():
+    with pytest.raises(ParseError):
+        parse("下个月32号 10:00 测试")
+
+
 def test_midnight_period():
     event = parse("明天凌晨12点 备份")
 

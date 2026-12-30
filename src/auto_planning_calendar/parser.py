@@ -8,12 +8,21 @@ from datetime import date, datetime, time, timedelta
 
 WEEKDAYS = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
 RELATIVE_DAYS = {"今天": 0, "明天": 1, "后天": 2, "大后天": 3}
+SPECIAL_DAY_PERIODS = {
+    "今晚": (0, "晚上"),
+    "明晚": (1, "晚上"),
+    "明早": (1, "早上"),
+}
 
 DATE_PATTERNS = [
     re.compile(r"(?P<year>\d{4})[-/](?P<month>\d{1,2})[-/](?P<day>\d{1,2})"),
     re.compile(r"(?P<month>\d{1,2})月(?P<day>\d{1,2})[日号]"),
+    re.compile(r"(?P<next_month>下个?月)\s*(?P<next_day>\d{1,2})[日号]"),
+    re.compile(r"(?P<days_ahead>\d+)\s*天(?:后|以后)"),
+    re.compile(r"(?P<weeks_ahead>\d+)\s*(?:周|星期)(?:后|以后)"),
     re.compile(r"大后天|今天|明天|后天"),
-    re.compile(r"(?P<prefix>下|本)?(?:周|星期)(?P<weekday>[一二三四五六日天])"),
+    re.compile(r"今晚|明晚|明早"),
+    re.compile(r"(?P<prefix>下下|下|本)?(?:周|星期)(?P<weekday>[一二三四五六日天])"),
 ]
 
 TIME_PATTERN = re.compile(
@@ -60,7 +69,8 @@ def parse_event_text(text: str, now: datetime | None = None) -> ParsedEvent:
         raise ParseError("没有找到具体时间，请在描述中写明时间，例如：明天下午3点")
 
     event_date = date_match[0] if date_match else today
-    event_time = _resolve_time(time_match)
+    default_period = date_match[2] if date_match else None
+    event_time = _resolve_time(time_match, default_period)
 
     duration_match = DURATION_PATTERN.search(text)
     duration_minutes = (
@@ -84,7 +94,9 @@ def parse_event_text(text: str, now: datetime | None = None) -> ParsedEvent:
     )
 
 
-def _find_date(text: str, today: date) -> tuple[date, tuple[int, int]] | None:
+def _find_date(
+    text: str, today: date
+) -> tuple[date, tuple[int, int], str | None] | None:
     candidates: list[tuple[int, int, re.Match[str]]] = []
     for pattern in DATE_PATTERNS:
         for match in pattern.finditer(text):
@@ -94,33 +106,51 @@ def _find_date(text: str, today: date) -> tuple[date, tuple[int, int]] | None:
 
     candidates.sort(key=lambda item: (item[0], item[1]))
     _, _, match = candidates[0]
-    parsed = _resolve_date(match, today)
-    return parsed, match.span()
+    parsed_date, default_period = _resolve_date(match, today)
+    return parsed_date, match.span(), default_period
 
 
-def _resolve_date(match: re.Match[str], today: date) -> date:
+def _resolve_date(match: re.Match[str], today: date) -> tuple[date, str | None]:
     groups = match.groupdict()
     try:
         if groups.get("year") is not None:
-            return date(int(groups["year"]), int(groups["month"]), int(groups["day"]))
+            return (
+                date(int(groups["year"]), int(groups["month"]), int(groups["day"])),
+                None,
+            )
         if groups.get("month") is not None:
             candidate = date(today.year, int(groups["month"]), int(groups["day"]))
             if candidate < today:
                 candidate = candidate.replace(year=today.year + 1)
-            return candidate
+            return candidate, None
+        if groups.get("next_month") is not None:
+            year = today.year + (1 if today.month == 12 else 0)
+            month = 1 if today.month == 12 else today.month + 1
+            return date(year, month, int(groups["next_day"])), None
+        if groups.get("days_ahead") is not None:
+            return today + timedelta(days=int(groups["days_ahead"])), None
+        if groups.get("weeks_ahead") is not None:
+            return today + timedelta(weeks=int(groups["weeks_ahead"])), None
         if "weekday" in groups:
-            return _resolve_weekday(groups["prefix"], groups["weekday"], today)
+            return _resolve_weekday(groups["prefix"], groups["weekday"], today), None
     except ValueError as exc:
         raise ParseError(f"日期不合法：{match.group(0)}") from exc
 
+    special = SPECIAL_DAY_PERIODS.get(match.group(0))
+    if special is not None:
+        offset, period = special
+        return today + timedelta(days=offset), period
+
     relative = RELATIVE_DAYS[match.group(0)]
-    return today + timedelta(days=relative)
+    return today + timedelta(days=relative), None
 
 
 def _resolve_weekday(prefix: str | None, weekday_text: str, today: date) -> date:
     target = WEEKDAYS[weekday_text]
     monday = today - timedelta(days=today.weekday())
 
+    if prefix == "下下":
+        return monday + timedelta(days=14 + target)
     if prefix == "下":
         return monday + timedelta(days=7 + target)
     if prefix == "本":
@@ -149,7 +179,7 @@ def _resolve_duration(match: re.Match[str]) -> int:
     return minutes
 
 
-def _resolve_time(match: re.Match[str]) -> time:
+def _resolve_time(match: re.Match[str], default_period: str | None = None) -> time:
     hour = int(match.group("hour"))
     minute_text = match.group("minute_colon")
     if minute_text is not None:
@@ -161,7 +191,7 @@ def _resolve_time(match: re.Match[str]) -> time:
     else:
         minute = 0
 
-    period = match.group("period")
+    period = match.group("period") or default_period
     if period in ("下午", "傍晚", "晚上", "中午") and hour < 12:
         hour += 12
     elif period == "凌晨" and hour == 12:
