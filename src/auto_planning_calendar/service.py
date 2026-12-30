@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .ical import events_to_ics
 from .models import Event
-from .parser import parse_event_text
+from .parser import ParsedEvent, parse_event_text
 from .storage import EventStore
 
 VALID_SCOPES = ("today", "week", "all")
@@ -25,14 +25,41 @@ class CalendarService:
         self.store = store
         self._now = now_func or datetime.now
 
-    def add_from_text(self, text: str, duration_minutes: int = 60) -> Event:
+    def add_from_text(self, text: str, duration_minutes: int | None = None) -> Event:
         """Parse a natural-language description and save the event."""
-        if duration_minutes <= 0:
-            raise ValueError("事件时长必须大于 0 分钟")
-
         parsed = parse_event_text(text, self._now())
-        end = parsed.start + timedelta(minutes=duration_minutes)
+        minutes = self._resolve_duration(parsed, duration_minutes)
+        end = parsed.start + timedelta(minutes=minutes)
         return self.store.add_event(parsed.title, parsed.start, end)
+
+    def edit_from_text(
+        self,
+        event_id: int,
+        text: str,
+        duration_minutes: int | None = None,
+    ) -> Event | None:
+        """Parse a description and replace an existing event."""
+        parsed = parse_event_text(text, self._now())
+        minutes = self._resolve_duration(parsed, duration_minutes)
+        end = parsed.start + timedelta(minutes=minutes)
+        if not self.store.update_event(event_id, parsed.title, parsed.start, end):
+            return None
+        return Event(
+            id=event_id,
+            title=parsed.title,
+            start=parsed.start,
+            end=end,
+        )
+
+    @staticmethod
+    def _resolve_duration(parsed: ParsedEvent, duration_minutes: int | None) -> int:
+        if duration_minutes is not None:
+            if duration_minutes <= 0:
+                raise ValueError("事件时长必须大于 0 分钟")
+            return duration_minutes
+        if parsed.duration_minutes is not None:
+            return parsed.duration_minutes
+        return 60
 
     def list_events(self, scope: str = "all") -> list[Event]:
         """List events for today, the next seven days, or all time."""

@@ -42,6 +42,54 @@ def test_add_rejects_non_positive_duration(tmp_path, duration):
         service.add_from_text("明天下午3点 项目组会", duration_minutes=duration)
 
 
+def test_add_uses_duration_from_text(tmp_path):
+    service = make_service(tmp_path)
+
+    event = service.add_from_text("明天下午3点 项目组会 2小时")
+
+    assert event.start == datetime(2026, 12, 23, 15, 0)
+    assert event.end == datetime(2026, 12, 23, 17, 0)
+
+
+def test_explicit_duration_overrides_text_duration(tmp_path):
+    service = make_service(tmp_path)
+
+    event = service.add_from_text("明天下午3点 项目组会 2小时", duration_minutes=30)
+
+    assert event.start == datetime(2026, 12, 23, 15, 0)
+    assert event.end == datetime(2026, 12, 23, 15, 30)
+
+
+def test_edit_from_text_replaces_event(tmp_path):
+    service = make_service(tmp_path)
+    event = service.add_from_text("2026-12-25 14:00 项目组会")
+
+    updated = service.edit_from_text(event.id, "2026-12-26 09:30 项目复盘 90分钟")
+
+    assert updated is not None
+    assert updated.id == event.id
+    assert updated.title == "项目复盘"
+    assert updated.start == datetime(2026, 12, 26, 9, 30)
+    assert updated.end == datetime(2026, 12, 26, 11, 0)
+    assert service.list_events("all") == [updated]
+
+
+def test_edit_missing_event_returns_none(tmp_path):
+    service = make_service(tmp_path)
+
+    assert service.edit_from_text(99, "2026-12-26 09:30 项目复盘") is None
+
+
+def test_edit_rejects_invalid_duration(tmp_path):
+    service = make_service(tmp_path)
+    event = service.add_from_text("2026-12-25 14:00 项目组会")
+
+    with pytest.raises(ValueError, match="时长"):
+        service.edit_from_text(
+            event.id, "2026-12-26 09:30 项目复盘", duration_minutes=0
+        )
+
+
 def test_add_propagates_parse_error(tmp_path):
     service = make_service(tmp_path)
 

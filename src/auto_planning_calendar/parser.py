@@ -23,6 +23,15 @@ TIME_PATTERN = re.compile(
     r"点(?:(?P<half>半)|(?P<minute_after>\d{1,2})分?)?)"
 )
 
+DURATION_PATTERN = re.compile(
+    r"(?P<one_and_half>(?:一|1)个半小时)"
+    r"|(?P<half_hour>半(?:个)?小时)"
+    r"|(?P<combined_hours>\d+(?:\.\d+)?)\s*(?:个)?\s*小时"
+    r"\s*(?P<combined_minutes>\d+)\s*分钟"
+    r"|(?P<hours>\d+(?:\.\d+)?)\s*(?:个)?\s*小时"
+    r"|(?P<minutes>\d+)\s*分钟"
+)
+
 
 class ParseError(ValueError):
     """Raised when an event description cannot be parsed."""
@@ -30,10 +39,11 @@ class ParseError(ValueError):
 
 @dataclass(frozen=True)
 class ParsedEvent:
-    """The title and start time parsed from an event description."""
+    """The title, start time and optional duration parsed from a description."""
 
     title: str
     start: datetime
+    duration_minutes: int | None = None
 
 
 def parse_event_text(text: str, now: datetime | None = None) -> ParsedEvent:
@@ -52,15 +62,26 @@ def parse_event_text(text: str, now: datetime | None = None) -> ParsedEvent:
     event_date = date_match[0] if date_match else today
     event_time = _resolve_time(time_match)
 
+    duration_match = DURATION_PATTERN.search(text)
+    duration_minutes = (
+        _resolve_duration(duration_match) if duration_match is not None else None
+    )
+
     spans = [time_match.span()]
     if date_match:
         spans.append(date_match[1])
+    if duration_match is not None:
+        spans.append(duration_match.span())
     title = _remove_spans(text, spans)
 
     if not title:
         raise ParseError("没有找到事件标题，例如：明天下午3点 开会")
 
-    return ParsedEvent(title=title, start=datetime.combine(event_date, event_time))
+    return ParsedEvent(
+        title=title,
+        start=datetime.combine(event_date, event_time),
+        duration_minutes=duration_minutes,
+    )
 
 
 def _find_date(text: str, today: date) -> tuple[date, tuple[int, int]] | None:
@@ -107,6 +128,25 @@ def _resolve_weekday(prefix: str | None, weekday_text: str, today: date) -> date
 
     days_ahead = (target - today.weekday()) % 7
     return today + timedelta(days=days_ahead)
+
+
+def _resolve_duration(match: re.Match[str]) -> int:
+    if match.group("one_and_half"):
+        minutes = 90
+    elif match.group("half_hour"):
+        minutes = 30
+    elif match.group("combined_hours") is not None:
+        minutes = round(float(match.group("combined_hours")) * 60) + int(
+            match.group("combined_minutes")
+        )
+    elif match.group("hours") is not None:
+        minutes = round(float(match.group("hours")) * 60)
+    else:
+        minutes = int(match.group("minutes"))
+
+    if minutes <= 0:
+        raise ParseError("事件时长必须大于 0 分钟")
+    return minutes
 
 
 def _resolve_time(match: re.Match[str]) -> time:

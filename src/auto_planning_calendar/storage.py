@@ -55,6 +55,21 @@ class EventStore:
             event_id = cursor.lastrowid
         return Event(id=event_id, title=title, start=start, end=end)
 
+    def update_event(
+        self, event_id: int, title: str, start: datetime, end: datetime
+    ) -> bool:
+        """Update an event. Return whether the event existed."""
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE events
+                SET title = ?, start = ?, end = ?
+                WHERE id = ?
+                """,
+                (title, start.isoformat(), end.isoformat(), event_id),
+            )
+            return cursor.rowcount > 0
+
     def list_events(self) -> list[Event]:
         """Return all events ordered by start time."""
         with self._connect() as conn:

@@ -92,3 +92,21 @@ def test_delete_reports_whether_event_existed(tmp_path):
     assert store.delete(event.id) is True
     assert store.delete(event.id) is False
     assert store.list_events() == []
+
+
+def test_update_event_reports_whether_event_existed(tmp_path):
+    store = EventStore(tmp_path / "calendar.db")
+    event = store.add_event(
+        "旧标题", datetime(2026, 12, 22, 9, 0), datetime(2026, 12, 22, 10, 0)
+    )
+
+    assert store.update_event(
+        event.id, "新标题", datetime(2026, 12, 23, 14, 0), datetime(2026, 12, 23, 15, 0)
+    )
+    assert store.list_events()[0].title == "新标题"
+    assert (
+        store.update_event(
+            99, "不存在", datetime(2026, 12, 23, 14, 0), datetime(2026, 12, 23, 15, 0)
+        )
+        is False
+    )

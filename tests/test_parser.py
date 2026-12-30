@@ -95,6 +95,35 @@ def test_title_can_contain_spaces_and_punctuation():
 
 
 @pytest.mark.parametrize(
+    ("text", "duration"),
+    [
+        ("明天下午3点 项目组会 2小时", 120),
+        ("明天下午3点 项目组会 1.5小时", 90),
+        ("明天下午3点 项目组会 半小时", 30),
+        ("明天下午3点 项目组会 1个半小时", 90),
+        ("明天下午3点 项目组会 45分钟", 45),
+        ("明天下午3点 项目组会 1小时30分钟", 90),
+    ],
+)
+def test_duration_from_text(text, duration):
+    event = parse(text)
+
+    assert event.title == "项目组会"
+    assert event.duration_minutes == duration
+
+
+def test_no_duration_in_text_means_none():
+    event = parse("明天下午3点 项目组会")
+
+    assert event.duration_minutes is None
+
+
+def test_zero_duration_raises():
+    with pytest.raises(ParseError, match="时长"):
+        parse("明天下午3点 项目组会 0分钟")
+
+
+@pytest.mark.parametrize(
     "text",
     ["明天 开会", "下午3点", "", "   "],
 )

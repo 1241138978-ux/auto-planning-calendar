@@ -38,6 +38,30 @@ def test_add_supports_duration_option(tmp_path):
     assert "2030-01-02 10:00 - 2030-01-02 11:30" in result.output
 
 
+def test_add_uses_duration_from_description(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "add", "2030-01-02 10:00 项目组会 2小时")
+
+    assert result.exit_code == 0
+    assert "2030-01-02 10:00 - 2030-01-02 12:00" in result.output
+
+
+def test_duration_option_overrides_description(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(
+        db,
+        "add",
+        "2030-01-02 10:00 项目组会 2小时",
+        "--duration",
+        "30",
+    )
+
+    assert result.exit_code == 0
+    assert "2030-01-02 10:00 - 2030-01-02 10:30" in result.output
+
+
 def test_add_reports_parse_failure(tmp_path):
     db = tmp_path / "calendar.db"
 
@@ -105,6 +129,38 @@ def test_delete_missing_event_fails(tmp_path):
 
     assert result.exit_code == 1
     assert "没有找到事件" in result.output
+
+
+def test_edit_event_replaces_title_and_time(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    result = invoke(db, "edit", "1", "2030-01-03 11:00 项目复盘 90分钟")
+
+    assert result.exit_code == 0
+    assert "已更新事件 #1" in result.output
+    assert "项目复盘" in result.output
+    assert "2030-01-03 11:00 - 2030-01-03 12:30" in result.output
+    assert "项目组会" not in invoke(db, "list").output
+
+
+def test_edit_missing_event_fails(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "edit", "99", "2030-01-03 11:00 项目复盘")
+
+    assert result.exit_code == 1
+    assert "没有找到事件" in result.output
+
+
+def test_edit_reports_parse_failure(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    result = invoke(db, "edit", "1", "明天 项目复盘")
+
+    assert result.exit_code == 1
+    assert "修改失败" in result.output
 
 
 def test_export_writes_ics_file(tmp_path):

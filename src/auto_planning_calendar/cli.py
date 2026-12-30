@@ -61,7 +61,12 @@ def add(
     text: str = typer.Argument(
         ..., help="自然语言事件描述，例如：明天下午3点 项目组会"
     ),
-    duration: int = typer.Option(60, "--duration", "-d", help="事件时长（分钟）"),
+    duration: int | None = typer.Option(
+        None,
+        "--duration",
+        "-d",
+        help="覆盖文本中的时长（分钟）；未指定时使用文本时长或默认 60 分钟",
+    ),
 ) -> None:
     """Add an event from a natural-language description."""
     try:
@@ -109,6 +114,35 @@ def delete(
     else:
         console.print(f"[red]没有找到事件 #{event_id}[/red]")
         raise typer.Exit(code=1)
+
+
+@app.command()
+def edit(
+    ctx: typer.Context,
+    event_id: int = typer.Argument(..., metavar="ID", help="要修改的事件 ID"),
+    text: str = typer.Argument(
+        ..., help="新的自然语言事件描述，例如：明天下午3点 项目复盘 2小时"
+    ),
+    duration: int | None = typer.Option(
+        None,
+        "--duration",
+        "-d",
+        help="覆盖文本中的时长（分钟）；未指定时使用文本时长或默认 60 分钟",
+    ),
+) -> None:
+    """Replace an existing event using a new description."""
+    try:
+        event = _service(ctx).edit_from_text(event_id, text, duration)
+    except (ParseError, ValueError) as exc:
+        console.print(f"[red]修改失败：{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if event is None:
+        console.print(f"[red]没有找到事件 #{event_id}[/red]")
+        raise typer.Exit(code=1)
+
+    console.print(f"[green]已更新事件 #{event.id}：{event.title}[/green]")
+    console.print(f"时间：{event.start:%Y-%m-%d %H:%M} - {event.end:%Y-%m-%d %H:%M}")
 
 
 @app.command()
