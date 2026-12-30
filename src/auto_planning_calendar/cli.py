@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -17,7 +18,12 @@ from .storage import EventStore
 
 app = typer.Typer(help="自动规划日历：基于自然语言输入的本地命令行日历")
 console = Console()
-DEFAULT_DB_PATH = Path.home() / ".auto_planning_calendar" / "calendar.db"
+DEFAULT_DB_PATH = Path(
+    os.environ.get(
+        "APCAL_DB",
+        str(Path.home() / ".auto_planning_calendar" / "calendar.db"),
+    )
+).expanduser()
 
 
 @app.callback()
