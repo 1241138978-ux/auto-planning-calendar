@@ -124,3 +124,64 @@ def test_database_path_can_come_from_environment(tmp_path):
 
     assert result.exit_code == 0
     assert db.exists()
+
+
+def test_free_command_lists_available_slots(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 会议")
+
+    result = invoke(
+        db,
+        "free",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert "09:00" in result.output
+    assert "11:00" in result.output
+
+
+def test_free_command_reports_no_slots(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 09:00 占满上午", "--duration", "180")
+
+    result = invoke(
+        db,
+        "free",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert "没有找到" in result.output
+
+
+def test_free_command_rejects_invalid_date(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "free", "--date", "2030/01/02")
+
+    assert result.exit_code == 1
+    assert "格式错误" in result.output
+
+
+def test_free_command_rejects_invalid_window(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "free", "--start", "18:00", "--end", "09:00")
+
+    assert result.exit_code == 1
+    assert "查询失败" in result.output

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime, time
 
 import pytest
 
@@ -111,3 +111,59 @@ def test_export_ics_creates_parent_directory_and_writes_file(tmp_path):
     text = output.read_bytes().decode("utf-8")
     assert "BEGIN:VCALENDAR" in text
     assert "SUMMARY:项目组会" in text
+
+
+def test_free_slots_without_events_returns_whole_window(tmp_path):
+    service = make_service(tmp_path)
+    day = date(2026, 12, 25)
+
+    slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
+
+    assert slots == [
+        (datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))
+    ]
+
+
+def test_free_slots_merges_overlapping_events_and_checks_duration(tmp_path):
+    service = make_service(tmp_path)
+    day = date(2026, 12, 25)
+    service.store.add_event(
+        "A", datetime(2026, 12, 25, 9, 30), datetime(2026, 12, 25, 10, 15)
+    )
+    service.store.add_event(
+        "B", datetime(2026, 12, 25, 10, 0), datetime(2026, 12, 25, 11, 0)
+    )
+
+    slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
+
+    assert slots == [
+        (datetime(2026, 12, 25, 11, 0), datetime(2026, 12, 25, 12, 0))
+    ]
+
+
+def test_free_slots_ignores_events_outside_window(tmp_path):
+    service = make_service(tmp_path)
+    day = date(2026, 12, 25)
+    service.store.add_event(
+        "早", datetime(2026, 12, 25, 8, 0), datetime(2026, 12, 25, 9, 0)
+    )
+    service.store.add_event(
+        "晚", datetime(2026, 12, 25, 12, 0), datetime(2026, 12, 25, 13, 0)
+    )
+
+    slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
+
+    assert slots == [
+        (datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("work_start", "work_end", "duration"),
+    [(time(18, 0), time(9, 0), 60), (time(9, 0), time(12, 0), 0)],
+)
+def test_free_slots_rejects_invalid_arguments(tmp_path, work_start, work_end, duration):
+    service = make_service(tmp_path)
+
+    with pytest.raises(ValueError):
+        service.free_slots(date(2026, 12, 25), work_start, work_end, duration)

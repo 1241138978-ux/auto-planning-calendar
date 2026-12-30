@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 import typer
@@ -130,6 +131,54 @@ def export(
         raise typer.Exit(code=1) from exc
 
     console.print(f"[green]已导出 {count} 个事件到 {output}[/green]")
+
+
+@app.command()
+def free(
+    ctx: typer.Context,
+    date_text: str | None = typer.Option(
+        None, "--date", help="日期，格式 YYYY-MM-DD，默认今天"
+    ),
+    start: str = typer.Option("09:00", "--start", help="可安排时段的开始时间"),
+    end: str = typer.Option("18:00", "--end", help="可安排时段的结束时间"),
+    duration: int = typer.Option(60, "--duration", "-d", help="需要的时长（分钟）"),
+) -> None:
+    """Find free time slots for a day."""
+    try:
+        day = datetime.strptime(date_text, "%Y-%m-%d").date() if date_text else None
+        work_start = datetime.strptime(start, "%H:%M").time()
+        work_end = datetime.strptime(end, "%H:%M").time()
+    except ValueError as exc:
+        console.print("[red]日期或时间格式错误，示例：--date 2026-12-25 --start 09:00 --end 18:00[/red]")
+        raise typer.Exit(code=1) from exc
+
+    try:
+        slots = _service(ctx).free_slots(
+            day or datetime.now().date(),
+            work_start,
+            work_end,
+            duration,
+        )
+    except ValueError as exc:
+        console.print(f"[red]查询失败：{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if not slots:
+        console.print("没有找到满足时长要求的空闲时段")
+        return
+
+    table = Table(title=f"空闲时段（至少 {duration} 分钟）")
+    table.add_column("开始")
+    table.add_column("结束")
+    table.add_column("时长")
+    for slot_start, slot_end in slots:
+        minutes = int((slot_end - slot_start).total_seconds() // 60)
+        table.add_row(
+            f"{slot_start:%Y-%m-%d %H:%M}",
+            f"{slot_end:%H:%M}",
+            f"{minutes} 分钟",
+        )
+    console.print(table)
 
 
 def main() -> None:

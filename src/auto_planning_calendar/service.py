@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from .ical import events_to_ics
@@ -62,3 +62,46 @@ class CalendarService:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(events_to_ics(events), encoding="utf-8")
         return len(events)
+
+    def free_slots(
+        self,
+        day: date,
+        work_start: time,
+        work_end: time,
+        duration_minutes: int = 60,
+    ) -> list[tuple[datetime, datetime]]:
+        """Find free intervals of at least duration_minutes in a day."""
+        if duration_minutes <= 0:
+            raise ValueError("事件时长必须大于 0 分钟")
+        if work_start >= work_end:
+            raise ValueError("开始时间必须早于结束时间")
+
+        window_start = datetime.combine(day, work_start)
+        window_end = datetime.combine(day, work_end)
+        events = self.store.list_between(window_start, window_end)
+        busy = [
+            (max(event.start, window_start), min(event.end, window_end))
+            for event in events
+        ]
+
+        gaps: list[tuple[datetime, datetime]] = []
+        cursor = window_start
+        for busy_start, busy_end in busy:
+            if busy_end <= cursor:
+                continue
+            if busy_start > cursor:
+                self._append_gap(gaps, cursor, busy_start, duration_minutes)
+            cursor = max(cursor, busy_end)
+        if cursor < window_end:
+            self._append_gap(gaps, cursor, window_end, duration_minutes)
+        return gaps
+
+    @staticmethod
+    def _append_gap(
+        gaps: list[tuple[datetime, datetime]],
+        start: datetime,
+        end: datetime,
+        duration_minutes: int,
+    ) -> None:
+        if end - start >= timedelta(minutes=duration_minutes):
+            gaps.append((start, end))
