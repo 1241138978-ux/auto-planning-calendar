@@ -1,0 +1,126 @@
+from typer.testing import CliRunner
+
+from auto_planning_calendar.cli import app
+
+runner = CliRunner()
+
+
+def invoke(db, *args, env=None):
+    return runner.invoke(app, ["--db", str(db), *args], env=env)
+
+
+def test_add_and_list_event(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    assert result.exit_code == 0
+    assert "已添加事件 #1" in result.output
+    assert "项目组会" in result.output
+
+    result = invoke(db, "list")
+
+    assert result.exit_code == 0
+    assert "项目组会" in result.output
+    assert "2030-01-02 10:00" in result.output
+
+
+def test_add_supports_duration_option(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "add", "2030-01-02 10:00 项目组会", "--duration", "90")
+
+    assert result.exit_code == 0
+    assert "2030-01-02 10:00 - 2030-01-02 11:30" in result.output
+
+
+def test_add_reports_parse_failure(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "add", "明天 项目组会")
+
+    assert result.exit_code == 1
+    assert "添加失败" in result.output
+
+
+def test_add_reports_invalid_duration(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "add", "2030-01-02 10:00 项目组会", "--duration", "0")
+
+    assert result.exit_code == 1
+    assert "时长" in result.output
+
+
+def test_list_today_and_week_flags(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "今天 10:00 今日事件")
+    invoke(db, "add", "明天 10:00 明日事件")
+
+    today_result = invoke(db, "list", "--today")
+    week_result = invoke(db, "list", "--week")
+
+    assert today_result.exit_code == 0
+    assert "今日事件" in today_result.output
+    assert "明日事件" not in today_result.output
+    assert "今日事件" in week_result.output
+    assert "明日事件" in week_result.output
+
+
+def test_list_rejects_conflicting_flags(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "list", "--today", "--week")
+
+    assert result.exit_code == 2
+    assert "不能同时使用" in result.output
+
+
+def test_search_and_delete_event(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+    invoke(db, "add", "2030-01-03 10:00 读书")
+
+    search_result = invoke(db, "search", "项目")
+    delete_result = invoke(db, "delete", "1")
+    list_result = invoke(db, "list")
+
+    assert search_result.exit_code == 0
+    assert "项目组会" in search_result.output
+    assert "读书" not in search_result.output
+    assert delete_result.exit_code == 0
+    assert "已删除事件 #1" in delete_result.output
+    assert "项目组会" not in list_result.output
+    assert "读书" in list_result.output
+
+
+def test_delete_missing_event_fails(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "delete", "99")
+
+    assert result.exit_code == 1
+    assert "没有找到事件" in result.output
+
+
+def test_export_writes_ics_file(tmp_path):
+    db = tmp_path / "calendar.db"
+    output = tmp_path / "calendar.ics"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    result = invoke(db, "export", str(output))
+
+    assert result.exit_code == 0
+    assert "已导出 1 个事件" in result.output
+    assert "BEGIN:VCALENDAR" in output.read_text(encoding="utf-8")
+
+
+def test_database_path_can_come_from_environment(tmp_path):
+    db = tmp_path / "from-env.db"
+
+    result = runner.invoke(
+        app, ["add", "2030-01-02 10:00 环境变量事件"], env={"APCAL_DB": str(db)}
+    )
+
+    assert result.exit_code == 0
+    assert db.exists()

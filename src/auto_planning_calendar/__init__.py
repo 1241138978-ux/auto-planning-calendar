@@ -1,2 +1,3 @@
-def main() -> None:
-    print("Hello from auto-planning-calendar!")
+"""自动规划日历：基于自然语言输入的本地命令行日历工具。"""
+
+__version__ = "0.1.0"
