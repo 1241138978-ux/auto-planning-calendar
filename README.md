@@ -78,6 +78,17 @@ uv pip install --python /tmp/apcal-venv/bin/python dist/auto_planning_calendar-0
 /tmp/apcal-venv/bin/apcal --help
 ```
 
+### Docker 运行
+
+```bash
+docker build -t auto-planning-calendar:0.1.0 .
+docker run --rm auto-planning-calendar:0.1.0 --help
+docker run --rm -v "$PWD/calendar-data:/data" auto-planning-calendar:0.1.0 add "2026-12-25 15:00 项目组会"
+docker run --rm -v "$PWD/calendar-data:/data" auto-planning-calendar:0.1.0 list
+```
+
+镜像中默认的数据库路径是 `/data/calendar.db`，通过把宿主机的 `calendar-data` 目录挂载到 `/data` 来保存数据。镜像只安装运行时依赖，测试仍在本地或 CI 中执行。
+
 ## 使用示例
 
 ### 添加和查看事件
@@ -176,7 +187,7 @@ uv run pre-commit run --all-files
 
 测试覆盖解析器、SQLite 存储、事件服务、`.ics` 导出和 CLI 命令，不依赖真实网络。日期时间解析采用本地规则，不使用外部大模型服务。
 
-持续集成配置在 [.github/workflows/ci.yml](.github/workflows/ci.yml)：推送到 `main` 或向 `main` 提交 Pull Request 时，会运行 pytest、覆盖率、Ruff、pre-commit，并执行 `uv build` 上传 `auto-planning-calendar-package` Artifact。
+持续集成配置在 [.github/workflows/ci.yml](.github/workflows/ci.yml)：推送到 `main` 或向 `main` 提交 Pull Request 时，会运行 pytest、覆盖率、Ruff、pre-commit，执行 `uv build` 上传 `auto-planning-calendar-package` Artifact，并构建 Docker 镜像后在容器里做一次 add/list 验证。
 
 ## 项目结构
 
@@ -184,6 +195,8 @@ uv run pre-commit run --all-files
 auto-planning-calendar/
 ├── .github/workflows/ci.yml
 ├── .pre-commit-config.yaml
+├── Dockerfile
+├── .dockerignore
 ├── LICENSE
 ├── README.md
 ├── pyproject.toml

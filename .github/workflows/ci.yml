@@ -48,3 +48,12 @@ jobs:
         with:
           name: auto-planning-calendar-package
           path: dist/*
+
+      - name: Build Docker image
+        run: docker build -t auto-planning-calendar:ci .
+
+      - name: Smoke test Docker image
+        run: |
+          mkdir -p "$RUNNER_TEMP/apcal-data"
+          docker run --rm -v "$RUNNER_TEMP/apcal-data:/data" auto-planning-calendar:ci add "2030-01-02 10:00 Docker 验证"
+          docker run --rm -v "$RUNNER_TEMP/apcal-data:/data" auto-planning-calendar:ci list
