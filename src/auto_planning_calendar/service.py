@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
-from .ical import events_to_ics
+from .ical import events_to_ics, parse_ics
 from .models import Event
 from .parser import ParsedEvent, parse_event_text
 from .storage import EventStore
@@ -92,6 +92,14 @@ class CalendarService:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(events_to_ics(events), encoding="utf-8")
         return len(events)
+
+    def import_ics(self, input_path: str | Path) -> int:
+        """Read an iCalendar file and add its events to the store."""
+        text = Path(input_path).read_text(encoding="utf-8")
+        imported = parse_ics(text)
+        for event in imported:
+            self.store.add_event(event.title, event.start, event.end)
+        return len(imported)
 
     def free_slots(
         self,

@@ -223,6 +223,25 @@ def export(
     console.print(f"[green]已导出 {count} 个事件到 {output}[/green]")
 
 
+@app.command("import")
+def import_ics(
+    ctx: typer.Context,
+    input_file: Path = typer.Argument(..., help="要导入的 .ics 文件路径"),
+) -> None:
+    """Import events from an iCalendar file."""
+    try:
+        count = _service(ctx).import_ics(input_file)
+    except (OSError, UnicodeError) as exc:
+        console.print(f"[red]导入失败：{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if _json_mode(ctx):
+        _emit_json({"imported": count, "path": str(input_file)})
+        return
+
+    console.print(f"[green]已导入 {count} 个事件[/green]")
+
+
 @app.command()
 def plan(
     ctx: typer.Context,

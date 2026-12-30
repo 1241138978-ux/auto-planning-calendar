@@ -486,6 +486,61 @@ def test_json_export(tmp_path):
     assert json.loads(result.output) == {"count": 1, "path": str(output)}
 
 
+def test_import_command(tmp_path):
+    db = tmp_path / "calendar.db"
+    ics_file = tmp_path / "calendar.ics"
+    ics_file.write_text(
+        """BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART:20300102T100000
+DTEND:20300102T110000
+SUMMARY:导入会议
+END:VEVENT
+END:VCALENDAR
+""",
+        encoding="utf-8",
+    )
+
+    result = invoke(db, "import", str(ics_file))
+
+    assert result.exit_code == 0
+    assert "已导入 1 个事件" in result.output
+    assert "导入会议" in invoke(db, "list").output
+
+
+def test_import_command_json(tmp_path):
+    db = tmp_path / "calendar.db"
+    ics_file = tmp_path / "calendar.ics"
+    ics_file.write_text(
+        """BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART:20300102T100000
+DTEND:20300102T110000
+SUMMARY:导入会议
+END:VEVENT
+END:VCALENDAR
+""",
+        encoding="utf-8",
+    )
+
+    result = invoke_json(db, "import", str(ics_file))
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {
+        "imported": 1,
+        "path": str(ics_file),
+    }
+
+
+def test_import_command_missing_file(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "import", str(tmp_path / "missing.ics"))
+
+    assert result.exit_code == 1
+    assert "导入失败" in result.output
+
+
 def test_add_with_llm_uses_mock_response(monkeypatch, tmp_path):
     monkeypatch.setenv("APCAL_LLM_API_KEY", "test-key")
     monkeypatch.setattr(

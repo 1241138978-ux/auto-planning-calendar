@@ -252,3 +252,41 @@ def test_plan_event_rejects_empty_title(tmp_path):
 
     with pytest.raises(ValueError, match="标题"):
         service.plan_event("   ", date(2026, 12, 25), time(9, 0), time(12, 0), 60)
+
+
+def test_import_ics_adds_events(tmp_path):
+    service = make_service(tmp_path)
+    ics_file = tmp_path / "import.ics"
+    ics_file.write_text(
+        """BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART:20261225T150000
+DTEND:20261225T160000
+SUMMARY:导入会议
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261226T090000
+DTEND:20261226T103000
+SUMMARY:另一场会议
+END:VEVENT
+END:VCALENDAR
+""",
+        encoding="utf-8",
+    )
+
+    count = service.import_ics(ics_file)
+
+    assert count == 2
+    assert [event.title for event in service.list_events("all")] == [
+        "导入会议",
+        "另一场会议",
+    ]
+
+
+def test_import_ics_without_events_returns_zero(tmp_path):
+    service = make_service(tmp_path)
+    ics_file = tmp_path / "empty.ics"
+    ics_file.write_text("BEGIN:VCALENDAR\nEND:VCALENDAR\n", encoding="utf-8")
+
+    assert service.import_ics(ics_file) == 0
+    assert service.list_events("all") == []

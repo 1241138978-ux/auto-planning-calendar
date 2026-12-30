@@ -16,6 +16,7 @@
 - 按标题关键词搜索事件
 - 按 ID 修改或删除事件
 - 导出标准 `.ics` 文件，可导入其他日历软件
+- 从 `.ics` 文件导入事件
 - 按日期查找满足时长的空闲时段
 - 按空闲时段自动把事件安排到当天最早的可安排时间
 - 支持 `--json` 输出机器可读结果
@@ -162,6 +163,14 @@ uv run apcal export calendar.ics
 
 导出文件使用 iCalendar 格式，包含所有事件。测试和演示可以使用 `--db` 指向临时数据库，避免影响本机默认数据。
 
+### 导入日历文件
+
+```bash
+uv run apcal import calendar.ics
+```
+
+`import` 会读取 iCalendar 文件中的 `VEVENT`，提取 `SUMMARY`、`DTSTART` 和 `DTEND` 并保存到本地数据库。解析器支持折行、只有日期的全天事件、带 `TZID` 的时间（按本机时间处理）和以 `Z` 结尾的 UTC 时间（转换为本机时间）；缺少标题、缺少开始时间或时间不合法的事件会被跳过。
+
 ### JSON 输出
 
 所有命令都支持在子命令前加全局选项 `--json`，输出标准 JSON，方便脚本处理：
@@ -172,7 +181,7 @@ uv run apcal --json add "2026-12-25 15:00 项目组会 90分钟"
 uv run apcal --json free --date 2026-12-25 --start 09:00 --end 18:00 --duration 60
 ```
 
-事件对象的字段为 `id`、`title`、`start`、`end`，时间使用 ISO 格式；`free` 返回包含 `start`、`end`、`minutes` 的数组；`delete` 返回 `id` 和 `deleted`；`export` 返回 `count` 和 `path`。
+事件对象的字段为 `id`、`title`、`start`、`end`，时间使用 ISO 格式；`free` 返回包含 `start`、`end`、`minutes` 的数组；`delete` 返回 `id` 和 `deleted`；`export` 返回 `count` 和 `path`；`import` 返回 `imported` 和 `path`。
 
 ### 可选的大模型解析
 
@@ -231,6 +240,7 @@ auto-planning-calendar/
     ├── test_storage.py
     ├── test_service.py
     ├── test_ical.py
+    ├── test_llm.py
     └── test_cli.py
 ```
 
@@ -240,6 +250,7 @@ auto-planning-calendar/
 - 不支持重复事件、提醒通知和多时区；事件按本机时间保存。
 - `free` 和 `plan` 命令只在一个指定日期的时间窗内查找空闲时段，不跨天搜索；`plan` 总是选择当天最早的空闲时段。
 - 导出的 `.ics` 使用本地浮动时间，适合个人查看和导入，不针对复杂日历客户端做兼容性适配。
+- `.ics` 导入只读取 `VEVENT` 的 `SUMMARY`、`DTSTART` 和 `DTEND`，不处理重复规则、提醒、附件等复杂 iCalendar 属性。
 - `--llm` 依赖外部模型服务，缺少 API Key 时不可用；模型返回结果仍需解析器校验，不能保证完全符合预期。
 
 ## 许可证
