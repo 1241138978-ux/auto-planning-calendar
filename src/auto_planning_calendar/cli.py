@@ -149,7 +149,9 @@ def free(
         work_start = datetime.strptime(start, "%H:%M").time()
         work_end = datetime.strptime(end, "%H:%M").time()
     except ValueError as exc:
-        console.print("[red]日期或时间格式错误，示例：--date 2026-12-25 --start 09:00 --end 18:00[/red]")
+        console.print(
+            "[red]日期或时间格式错误，示例：--date 2026-12-25 --start 09:00 --end 18:00[/red]"
+        )
         raise typer.Exit(code=1) from exc
 
     try:

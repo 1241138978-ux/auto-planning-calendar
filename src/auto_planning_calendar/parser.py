@@ -47,9 +47,7 @@ def parse_event_text(text: str, now: datetime | None = None) -> ParsedEvent:
     date_match = _find_date(text, today)
     time_match = TIME_PATTERN.search(text)
     if time_match is None:
-        raise ParseError(
-            "没有找到具体时间，请在描述中写明时间，例如：明天下午3点"
-        )
+        raise ParseError("没有找到具体时间，请在描述中写明时间，例如：明天下午3点")
 
     event_date = date_match[0] if date_match else today
     event_time = _resolve_time(time_match)
@@ -83,9 +81,7 @@ def _resolve_date(match: re.Match[str], today: date) -> date:
     groups = match.groupdict()
     try:
         if groups.get("year") is not None:
-            return date(
-                int(groups["year"]), int(groups["month"]), int(groups["day"])
-            )
+            return date(int(groups["year"]), int(groups["month"]), int(groups["day"]))
         if groups.get("month") is not None:
             candidate = date(today.year, int(groups["month"]), int(groups["day"]))
             if candidate < today:

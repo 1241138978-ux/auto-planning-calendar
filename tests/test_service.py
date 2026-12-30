@@ -119,9 +119,7 @@ def test_free_slots_without_events_returns_whole_window(tmp_path):
 
     slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
 
-    assert slots == [
-        (datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))
-    ]
+    assert slots == [(datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))]
 
 
 def test_free_slots_merges_overlapping_events_and_checks_duration(tmp_path):
@@ -136,9 +134,7 @@ def test_free_slots_merges_overlapping_events_and_checks_duration(tmp_path):
 
     slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
 
-    assert slots == [
-        (datetime(2026, 12, 25, 11, 0), datetime(2026, 12, 25, 12, 0))
-    ]
+    assert slots == [(datetime(2026, 12, 25, 11, 0), datetime(2026, 12, 25, 12, 0))]
 
 
 def test_free_slots_ignores_events_outside_window(tmp_path):
@@ -153,9 +149,7 @@ def test_free_slots_ignores_events_outside_window(tmp_path):
 
     slots = service.free_slots(day, time(9, 0), time(12, 0), 60)
 
-    assert slots == [
-        (datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))
-    ]
+    assert slots == [(datetime(2026, 12, 25, 9, 0), datetime(2026, 12, 25, 12, 0))]
 
 
 @pytest.mark.parametrize(
