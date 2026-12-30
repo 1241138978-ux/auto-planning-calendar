@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 import typer
@@ -53,6 +53,15 @@ def _print_events(events: list[Event]) -> None:
             event.title,
         )
     console.print(table)
+
+
+def _parse_day_window(
+    date_text: str | None, start: str, end: str
+) -> tuple[date, time, time]:
+    day = datetime.strptime(date_text, "%Y-%m-%d").date() if date_text else None
+    work_start = datetime.strptime(start, "%H:%M").time()
+    work_end = datetime.strptime(end, "%H:%M").time()
+    return day or datetime.now().date(), work_start, work_end
 
 
 @app.command()
@@ -161,6 +170,40 @@ def export(
 
 
 @app.command()
+def plan(
+    ctx: typer.Context,
+    title: str = typer.Argument(..., help="要安排的事件标题"),
+    date_text: str | None = typer.Option(
+        None, "--date", help="日期，格式 YYYY-MM-DD，默认今天"
+    ),
+    start: str = typer.Option("09:00", "--start", help="可安排时段的开始时间"),
+    end: str = typer.Option("18:00", "--end", help="可安排时段的结束时间"),
+    duration: int = typer.Option(60, "--duration", "-d", help="需要的时长（分钟）"),
+) -> None:
+    """Add an event in the earliest free slot of a day."""
+    try:
+        day, work_start, work_end = _parse_day_window(date_text, start, end)
+    except ValueError as exc:
+        console.print(
+            "[red]日期或时间格式错误，示例：--date 2026-12-25 --start 09:00 --end 18:00[/red]"
+        )
+        raise typer.Exit(code=1) from exc
+
+    try:
+        event = _service(ctx).plan_event(title, day, work_start, work_end, duration)
+    except ValueError as exc:
+        console.print(f"[red]规划失败：{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if event is None:
+        console.print("没有找到满足时长要求的空闲时段")
+        raise typer.Exit(code=1)
+
+    console.print(f"[green]已安排事件 #{event.id}：{event.title}[/green]")
+    console.print(f"时间：{event.start:%Y-%m-%d %H:%M} - {event.end:%Y-%m-%d %H:%M}")
+
+
+@app.command()
 def free(
     ctx: typer.Context,
     date_text: str | None = typer.Option(
@@ -172,9 +215,7 @@ def free(
 ) -> None:
     """Find free time slots for a day."""
     try:
-        day = datetime.strptime(date_text, "%Y-%m-%d").date() if date_text else None
-        work_start = datetime.strptime(start, "%H:%M").time()
-        work_end = datetime.strptime(end, "%H:%M").time()
+        day, work_start, work_end = _parse_day_window(date_text, start, end)
     except ValueError as exc:
         console.print(
             "[red]日期或时间格式错误，示例：--date 2026-12-25 --start 09:00 --end 18:00[/red]"
@@ -182,12 +223,7 @@ def free(
         raise typer.Exit(code=1) from exc
 
     try:
-        slots = _service(ctx).free_slots(
-            day or datetime.now().date(),
-            work_start,
-            work_end,
-            duration,
-        )
+        slots = _service(ctx).free_slots(day, work_start, work_end, duration)
     except ValueError as exc:
         console.print(f"[red]查询失败：{exc}[/red]")
         raise typer.Exit(code=1) from exc

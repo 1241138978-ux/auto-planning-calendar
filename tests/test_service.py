@@ -209,3 +209,46 @@ def test_free_slots_rejects_invalid_arguments(tmp_path, work_start, work_end, du
 
     with pytest.raises(ValueError):
         service.free_slots(date(2026, 12, 25), work_start, work_end, duration)
+
+
+def test_plan_event_uses_earliest_free_slot(tmp_path):
+    service = make_service(tmp_path)
+    service.store.add_event(
+        "已有会议",
+        datetime(2026, 12, 25, 10, 0),
+        datetime(2026, 12, 25, 11, 0),
+    )
+
+    event = service.plan_event(
+        "新会议",
+        date(2026, 12, 25),
+        time(9, 0),
+        time(12, 0),
+        60,
+    )
+
+    assert event is not None
+    assert event.title == "新会议"
+    assert event.start == datetime(2026, 12, 25, 9, 0)
+    assert event.end == datetime(2026, 12, 25, 10, 0)
+
+
+def test_plan_event_returns_none_without_free_slot(tmp_path):
+    service = make_service(tmp_path)
+    service.store.add_event(
+        "占满上午",
+        datetime(2026, 12, 25, 9, 0),
+        datetime(2026, 12, 25, 12, 0),
+    )
+
+    assert (
+        service.plan_event("新会议", date(2026, 12, 25), time(9, 0), time(12, 0), 60)
+        is None
+    )
+
+
+def test_plan_event_rejects_empty_title(tmp_path):
+    service = make_service(tmp_path)
+
+    with pytest.raises(ValueError, match="标题"):
+        service.plan_event("   ", date(2026, 12, 25), time(9, 0), time(12, 0), 60)

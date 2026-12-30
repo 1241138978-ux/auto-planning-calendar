@@ -247,6 +247,72 @@ def test_free_command_rejects_invalid_window(tmp_path):
     assert "查询失败" in result.output
 
 
+def test_plan_command_adds_event_to_earliest_free_slot(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 已有会议")
+
+    result = invoke(
+        db,
+        "plan",
+        "新会议",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert "已安排事件 #2：新会议" in result.output
+    assert "2030-01-02 09:00 - 2030-01-02 10:00" in result.output
+    list_output = invoke(db, "list").output
+    assert "已有会议" in list_output
+    assert "新会议" in list_output
+
+
+def test_plan_command_reports_when_no_slot(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 09:00 占满上午", "--duration", "180")
+
+    result = invoke(
+        db,
+        "plan",
+        "新会议",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 1
+    assert "没有找到" in result.output
+
+
+def test_plan_command_rejects_invalid_date(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "plan", "新会议", "--date", "2030/01/02")
+
+    assert result.exit_code == 1
+    assert "格式错误" in result.output
+
+
+def test_plan_command_rejects_invalid_window(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    result = invoke(db, "plan", "新会议", "--start", "18:00", "--end", "09:00")
+
+    assert result.exit_code == 1
+    assert "规划失败" in result.output
+
+
 def test_list_without_events_prints_message(tmp_path):
     result = invoke(tmp_path / "empty.db", "list")
 

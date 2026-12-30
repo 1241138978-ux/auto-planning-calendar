@@ -132,3 +132,24 @@ class CalendarService:
     ) -> None:
         if end - start >= timedelta(minutes=duration_minutes):
             gaps.append((start, end))
+
+    def plan_event(
+        self,
+        title: str,
+        day: date,
+        work_start: time,
+        work_end: time,
+        duration_minutes: int = 60,
+    ) -> Event | None:
+        """Add an event in the earliest free slot of the given day."""
+        title = title.strip()
+        if not title:
+            raise ValueError("事件标题不能为空")
+
+        slots = self.free_slots(day, work_start, work_end, duration_minutes)
+        if not slots:
+            return None
+
+        start = slots[0][0]
+        end = start + timedelta(minutes=duration_minutes)
+        return self.store.add_event(title, start, end)
