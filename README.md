@@ -19,6 +19,7 @@
 - 按日期查找满足时长的空闲时段
 - 按空闲时段自动把事件安排到当天最早的可安排时间
 - 支持 `--json` 输出机器可读结果
+- 可选使用兼容 OpenAI 接口的大模型解析更复杂的自然语言（需要自行配置，默认离线规则）
 
 ## 支持的自然语言格式
 
@@ -173,6 +174,20 @@ uv run apcal --json free --date 2026-12-25 --start 09:00 --end 18:00 --duration 
 
 事件对象的字段为 `id`、`title`、`start`、`end`，时间使用 ISO 格式；`free` 返回包含 `start`、`end`、`minutes` 的数组；`delete` 返回 `id` 和 `deleted`；`export` 返回 `count` 和 `path`。
 
+### 可选的大模型解析
+
+默认使用本地规则解析日期时间，不需要联网。如果希望处理更自由的说法，可以配置兼容 OpenAI Chat Completions 接口的服务，并在 `add` 或 `edit` 时加 `--llm`：
+
+```bash
+export APCAL_LLM_API_KEY=你的密钥
+export APCAL_LLM_BASE_URL=https://api.openai.com/v1
+export APCAL_LLM_MODEL=gpt-4o-mini
+
+uv run apcal add --llm "下个月第三个周五下午两点半 开组会 1个半小时"
+```
+
+`APCAL_LLM_API_KEY` 是唯一必须设置的环境变量，`APCAL_LLM_BASE_URL` 和 `APCAL_LLM_MODEL` 可以按所用服务修改。密钥只由本地程序发送到配置的接口，不会写入仓库；没有设置密钥时，`--llm` 会提示失败，其他命令仍可离线使用。测试中使用 Mock 响应，不依赖真实大模型服务。
+
 ## 开发与测试
 
 ```bash
@@ -185,7 +200,7 @@ uv run pre-commit install
 uv run pre-commit run --all-files
 ```
 
-测试覆盖解析器、SQLite 存储、事件服务、`.ics` 导出和 CLI 命令，不依赖真实网络。日期时间解析采用本地规则，不使用外部大模型服务。
+测试覆盖解析器、SQLite 存储、事件服务、`.ics` 导出、CLI 命令和可选的大模型解析，不依赖真实网络。默认日期时间解析采用本地规则；`--llm` 模式使用可配置的大模型接口，测试通过 Mock 响应验证，不调用真实服务。
 
 持续集成配置在 [.github/workflows/ci.yml](.github/workflows/ci.yml)：推送到 `main` 或向 `main` 提交 Pull Request 时，会运行 pytest、覆盖率、Ruff、pre-commit，执行 `uv build` 上传 `auto-planning-calendar-package` Artifact，并构建 Docker 镜像后在容器里做一次 add/list 验证。
 
@@ -209,6 +224,7 @@ auto-planning-calendar/
 │   ├── parser.py       # 自然语言日期时间解析
 │   ├── service.py      # 日历业务逻辑
 │   ├── ical.py         # iCalendar 导出
+│   ├── llm.py          # 可选的大模型解析
 │   └── cli.py          # Typer 命令行入口
 └── tests/
     ├── test_parser.py
@@ -224,6 +240,7 @@ auto-planning-calendar/
 - 不支持重复事件、提醒通知和多时区；事件按本机时间保存。
 - `free` 和 `plan` 命令只在一个指定日期的时间窗内查找空闲时段，不跨天搜索；`plan` 总是选择当天最早的空闲时段。
 - 导出的 `.ics` 使用本地浮动时间，适合个人查看和导入，不针对复杂日历客户端做兼容性适配。
+- `--llm` 依赖外部模型服务，缺少 API Key 时不可用；模型返回结果仍需解析器校验，不能保证完全符合预期。
 
 ## 许可证
 

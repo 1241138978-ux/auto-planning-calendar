@@ -12,6 +12,7 @@ from .parser import ParsedEvent, parse_event_text
 from .storage import EventStore
 
 VALID_SCOPES = ("today", "week", "all")
+ParseFunc = Callable[[str, datetime], ParsedEvent]
 
 
 class CalendarService:
@@ -21,13 +22,15 @@ class CalendarService:
         self,
         store: EventStore,
         now_func: Callable[[], datetime] | None = None,
+        parse_func: ParseFunc | None = None,
     ) -> None:
         self.store = store
         self._now = now_func or datetime.now
+        self._parse = parse_func or parse_event_text
 
     def add_from_text(self, text: str, duration_minutes: int | None = None) -> Event:
         """Parse a natural-language description and save the event."""
-        parsed = parse_event_text(text, self._now())
+        parsed = self._parse(text, self._now())
         minutes = self._resolve_duration(parsed, duration_minutes)
         end = parsed.start + timedelta(minutes=minutes)
         return self.store.add_event(parsed.title, parsed.start, end)
@@ -39,7 +42,7 @@ class CalendarService:
         duration_minutes: int | None = None,
     ) -> Event | None:
         """Parse a description and replace an existing event."""
-        parsed = parse_event_text(text, self._now())
+        parsed = self._parse(text, self._now())
         minutes = self._resolve_duration(parsed, duration_minutes)
         end = parsed.start + timedelta(minutes=minutes)
         if not self.store.update_event(event_id, parsed.title, parsed.start, end):

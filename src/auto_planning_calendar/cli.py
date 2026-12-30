@@ -11,6 +11,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from .llm import LLMParser
 from .models import Event
 from .parser import ParseError
 from .service import CalendarService
@@ -41,8 +42,11 @@ def main_callback(
     ctx.obj = {"db": db, "json": json_output}
 
 
-def _service(ctx: typer.Context) -> CalendarService:
-    return CalendarService(EventStore(ctx.obj["db"]))
+def _service(ctx: typer.Context, use_llm: bool = False) -> CalendarService:
+    store = EventStore(ctx.obj["db"])
+    if use_llm:
+        return CalendarService(store, parse_func=LLMParser().parse_event_text)
+    return CalendarService(store)
 
 
 def _json_mode(ctx: typer.Context) -> bool:
@@ -105,10 +109,13 @@ def add(
         "-d",
         help="覆盖文本中的时长（分钟）；未指定时使用文本时长或默认 60 分钟",
     ),
+    llm: bool = typer.Option(
+        False, "--llm", help="使用大模型解析描述（需要设置 APCAL_LLM_API_KEY）"
+    ),
 ) -> None:
     """Add an event from a natural-language description."""
     try:
-        event = _service(ctx).add_from_text(text, duration)
+        event = _service(ctx, use_llm=llm).add_from_text(text, duration)
     except (ParseError, ValueError) as exc:
         console.print(f"[red]添加失败：{exc}[/red]")
         raise typer.Exit(code=1) from exc
@@ -174,10 +181,13 @@ def edit(
         "-d",
         help="覆盖文本中的时长（分钟）；未指定时使用文本时长或默认 60 分钟",
     ),
+    llm: bool = typer.Option(
+        False, "--llm", help="使用大模型解析描述（需要设置 APCAL_LLM_API_KEY）"
+    ),
 ) -> None:
     """Replace an existing event using a new description."""
     try:
-        event = _service(ctx).edit_from_text(event_id, text, duration)
+        event = _service(ctx, use_llm=llm).edit_from_text(event_id, text, duration)
     except (ParseError, ValueError) as exc:
         console.print(f"[red]修改失败：{exc}[/red]")
         raise typer.Exit(code=1) from exc

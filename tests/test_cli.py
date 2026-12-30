@@ -6,6 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from auto_planning_calendar.cli import app
+from auto_planning_calendar.llm import LLMParser
 
 runner = CliRunner()
 
@@ -483,3 +484,59 @@ def test_json_export(tmp_path):
 
     assert result.exit_code == 0
     assert json.loads(result.output) == {"count": 1, "path": str(output)}
+
+
+def test_add_with_llm_uses_mock_response(monkeypatch, tmp_path):
+    monkeypatch.setenv("APCAL_LLM_API_KEY", "test-key")
+    monkeypatch.setattr(
+        LLMParser,
+        "_chat",
+        lambda self, messages: json.dumps(
+            {
+                "title": "大模型会议",
+                "start": "2030-01-02T10:00",
+                "duration_minutes": 90,
+            }
+        ),
+    )
+    db = tmp_path / "llm.db"
+
+    result = invoke(db, "add", "下个月第三个周五下午两点半开组会", "--llm")
+
+    assert result.exit_code == 0
+    assert "大模型会议" in result.output
+    assert "2030-01-02 10:00 - 2030-01-02 11:30" in result.output
+
+
+def test_add_with_llm_requires_api_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("APCAL_LLM_API_KEY", raising=False)
+    db = tmp_path / "llm.db"
+
+    result = invoke(db, "add", "下个月第三个周五下午两点半开组会", "--llm")
+
+    assert result.exit_code == 1
+    assert "添加失败" in result.output
+    assert "APCAL_LLM_API_KEY" in result.output
+
+
+def test_edit_with_llm_uses_mock_response(monkeypatch, tmp_path):
+    monkeypatch.setenv("APCAL_LLM_API_KEY", "test-key")
+    monkeypatch.setattr(
+        LLMParser,
+        "_chat",
+        lambda self, messages: json.dumps(
+            {
+                "title": "大模型更新",
+                "start": "2030-01-03T11:00",
+                "duration_minutes": 60,
+            }
+        ),
+    )
+    db = tmp_path / "llm.db"
+    invoke(db, "add", "2030-01-02 10:00 原事件")
+
+    result = invoke(db, "edit", "1", "改成别的安排", "--llm")
+
+    assert result.exit_code == 0
+    assert "已更新事件 #1" in result.output
+    assert "大模型更新" in result.output
