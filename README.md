@@ -18,6 +18,7 @@
 - 导出标准 `.ics` 文件，可导入其他日历软件
 - 按日期查找满足时长的空闲时段
 - 按空闲时段自动把事件安排到当天最早的可安排时间
+- 支持 `--json` 输出机器可读结果
 
 ## 支持的自然语言格式
 
@@ -145,6 +146,18 @@ uv run apcal export calendar.ics
 ```
 
 导出文件使用 iCalendar 格式，包含所有事件。测试和演示可以使用 `--db` 指向临时数据库，避免影响本机默认数据。
+
+### JSON 输出
+
+所有命令都支持在子命令前加全局选项 `--json`，输出标准 JSON，方便脚本处理：
+
+```bash
+uv run apcal --json list
+uv run apcal --json add "2026-12-25 15:00 项目组会 90分钟"
+uv run apcal --json free --date 2026-12-25 --start 09:00 --end 18:00 --duration 60
+```
+
+事件对象的字段为 `id`、`title`、`start`、`end`，时间使用 ISO 格式；`free` 返回包含 `start`、`end`、`minutes` 的数组；`delete` 返回 `id` 和 `deleted`；`export` 返回 `count` 和 `path`。
 
 ## 开发与测试
 

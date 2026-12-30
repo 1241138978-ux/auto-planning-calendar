@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -28,16 +29,38 @@ def main_callback(
         envvar="APCAL_DB",
         help="SQLite 数据库路径（默认 ~/.auto_planning_calendar/calendar.db）",
     ),
+    json_output: bool = typer.Option(False, "--json", help="以 JSON 格式输出结果"),
 ) -> None:
-    """Set up the database path shared by all commands."""
-    ctx.obj = db
+    """Set up the shared options for all commands."""
+    ctx.obj = {"db": db, "json": json_output}
 
 
 def _service(ctx: typer.Context) -> CalendarService:
-    return CalendarService(EventStore(ctx.obj))
+    return CalendarService(EventStore(ctx.obj["db"]))
 
 
-def _print_events(events: list[Event]) -> None:
+def _json_mode(ctx: typer.Context) -> bool:
+    return bool(ctx.obj["json"])
+
+
+def _event_dict(event: Event) -> dict[str, object]:
+    return {
+        "id": event.id,
+        "title": event.title,
+        "start": event.start.isoformat(timespec="minutes"),
+        "end": event.end.isoformat(timespec="minutes"),
+    }
+
+
+def _emit_json(data: object) -> None:
+    typer.echo(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _print_events(ctx: typer.Context, events: list[Event]) -> None:
+    if _json_mode(ctx):
+        _emit_json([_event_dict(event) for event in events])
+        return
+
     if not events:
         console.print("没有找到事件")
         return
@@ -84,6 +107,10 @@ def add(
         console.print(f"[red]添加失败：{exc}[/red]")
         raise typer.Exit(code=1) from exc
 
+    if _json_mode(ctx):
+        _emit_json(_event_dict(event))
+        return
+
     console.print(f"[green]已添加事件 #{event.id}：{event.title}[/green]")
     console.print(f"时间：{event.start:%Y-%m-%d %H:%M} - {event.end:%Y-%m-%d %H:%M}")
 
@@ -100,7 +127,7 @@ def list_events(
         raise typer.Exit(code=2)
 
     scope = "today" if today else "week" if week else "all"
-    _print_events(_service(ctx).list_events(scope))
+    _print_events(ctx, _service(ctx).list_events(scope))
 
 
 @app.command()
@@ -109,7 +136,7 @@ def search(
     keyword: str = typer.Argument(..., help="标题中包含的关键词"),
 ) -> None:
     """Search events by title keyword."""
-    _print_events(_service(ctx).search(keyword))
+    _print_events(ctx, _service(ctx).search(keyword))
 
 
 @app.command()
@@ -119,6 +146,9 @@ def delete(
 ) -> None:
     """Delete an event by id."""
     if _service(ctx).delete(event_id):
+        if _json_mode(ctx):
+            _emit_json({"id": event_id, "deleted": True})
+            return
         console.print(f"[green]已删除事件 #{event_id}[/green]")
     else:
         console.print(f"[red]没有找到事件 #{event_id}[/red]")
@@ -150,6 +180,10 @@ def edit(
         console.print(f"[red]没有找到事件 #{event_id}[/red]")
         raise typer.Exit(code=1)
 
+    if _json_mode(ctx):
+        _emit_json(_event_dict(event))
+        return
+
     console.print(f"[green]已更新事件 #{event.id}：{event.title}[/green]")
     console.print(f"时间：{event.start:%Y-%m-%d %H:%M} - {event.end:%Y-%m-%d %H:%M}")
 
@@ -165,6 +199,10 @@ def export(
     except OSError as exc:
         console.print(f"[red]导出失败：{exc}[/red]")
         raise typer.Exit(code=1) from exc
+
+    if _json_mode(ctx):
+        _emit_json({"count": count, "path": str(output)})
+        return
 
     console.print(f"[green]已导出 {count} 个事件到 {output}[/green]")
 
@@ -199,6 +237,10 @@ def plan(
         console.print("没有找到满足时长要求的空闲时段")
         raise typer.Exit(code=1)
 
+    if _json_mode(ctx):
+        _emit_json(_event_dict(event))
+        return
+
     console.print(f"[green]已安排事件 #{event.id}：{event.title}[/green]")
     console.print(f"时间：{event.start:%Y-%m-%d %H:%M} - {event.end:%Y-%m-%d %H:%M}")
 
@@ -229,7 +271,23 @@ def free(
         raise typer.Exit(code=1) from exc
 
     if not slots:
+        if _json_mode(ctx):
+            _emit_json([])
+            return
         console.print("没有找到满足时长要求的空闲时段")
+        return
+
+    if _json_mode(ctx):
+        _emit_json(
+            [
+                {
+                    "start": slot_start.isoformat(timespec="minutes"),
+                    "end": slot_end.isoformat(timespec="minutes"),
+                    "minutes": int((slot_end - slot_start).total_seconds() // 60),
+                }
+                for slot_start, slot_end in slots
+            ]
+        )
         return
 
     table = Table(title=f"空闲时段（至少 {duration} 分钟）")

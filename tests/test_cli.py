@@ -1,3 +1,4 @@
+import json
 import runpy
 import sys
 
@@ -11,6 +12,10 @@ runner = CliRunner()
 
 def invoke(db, *args, env=None):
     return runner.invoke(app, ["--db", str(db), *args], env=env)
+
+
+def invoke_json(db, *args):
+    return runner.invoke(app, ["--db", str(db), "--json", *args])
 
 
 def test_add_and_list_event(tmp_path):
@@ -343,3 +348,138 @@ def test_module_entrypoint(monkeypatch, tmp_path):
         runpy.run_module("auto_planning_calendar", run_name="__main__")
 
     assert exc_info.value.code == 0
+
+
+def test_json_add_and_list(tmp_path):
+    db = tmp_path / "calendar.db"
+
+    add_result = invoke_json(db, "add", "2030-01-02 10:00 项目组会 90分钟")
+    list_result = invoke_json(db, "list")
+
+    assert add_result.exit_code == 0
+    expected = {
+        "id": 1,
+        "title": "项目组会",
+        "start": "2030-01-02T10:00",
+        "end": "2030-01-02T11:30",
+    }
+    assert json.loads(add_result.output) == expected
+    assert json.loads(list_result.output) == [expected]
+
+
+def test_json_search_and_delete(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+    invoke(db, "add", "2030-01-03 10:00 读书")
+
+    search_result = invoke_json(db, "search", "项目")
+    delete_result = invoke_json(db, "delete", "1")
+
+    assert [item["title"] for item in json.loads(search_result.output)] == ["项目组会"]
+    assert json.loads(delete_result.output) == {"id": 1, "deleted": True}
+
+
+def test_json_edit(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    result = invoke_json(db, "edit", "1", "2030-01-03 11:00 项目复盘 90分钟")
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {
+        "id": 1,
+        "title": "项目复盘",
+        "start": "2030-01-03T11:00",
+        "end": "2030-01-03T12:30",
+    }
+
+
+def test_json_free(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 已有会议")
+
+    result = invoke_json(
+        db,
+        "free",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == [
+        {
+            "start": "2030-01-02T09:00",
+            "end": "2030-01-02T10:00",
+            "minutes": 60,
+        },
+        {
+            "start": "2030-01-02T11:00",
+            "end": "2030-01-02T12:00",
+            "minutes": 60,
+        },
+    ]
+
+
+def test_json_free_without_slots(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 09:00 占满上午", "--duration", "180")
+
+    result = invoke_json(
+        db,
+        "free",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == []
+
+
+def test_json_plan(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 已有会议")
+
+    result = invoke_json(
+        db,
+        "plan",
+        "新会议",
+        "--date",
+        "2030-01-02",
+        "--start",
+        "09:00",
+        "--end",
+        "12:00",
+        "--duration",
+        "60",
+    )
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {
+        "id": 2,
+        "title": "新会议",
+        "start": "2030-01-02T09:00",
+        "end": "2030-01-02T10:00",
+    }
+
+
+def test_json_export(tmp_path):
+    db = tmp_path / "calendar.db"
+    output = tmp_path / "calendar.ics"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+
+    result = invoke_json(db, "export", str(output))
+
+    assert result.exit_code == 0
+    assert json.loads(result.output) == {"count": 1, "path": str(output)}
