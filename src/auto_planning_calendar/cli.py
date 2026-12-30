@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 from pathlib import Path
 
@@ -17,27 +16,21 @@ from .storage import EventStore
 
 app = typer.Typer(help="自动规划日历：基于自然语言输入的本地命令行日历")
 console = Console()
-
-
-def _default_db_path() -> Path:
-    env_path = os.environ.get("APCAL_DB")
-    if env_path:
-        return Path(env_path).expanduser()
-    return Path.home() / ".auto_planning_calendar" / "calendar.db"
+DEFAULT_DB_PATH = Path.home() / ".auto_planning_calendar" / "calendar.db"
 
 
 @app.callback()
 def main_callback(
     ctx: typer.Context,
-    db: Path | None = typer.Option(
-        None,
+    db: Path = typer.Option(
+        DEFAULT_DB_PATH,
         "--db",
         envvar="APCAL_DB",
         help="SQLite 数据库路径（默认 ~/.auto_planning_calendar/calendar.db）",
     ),
 ) -> None:
     """Set up the database path shared by all commands."""
-    ctx.obj = db or _default_db_path()
+    ctx.obj = db
 
 
 def _service(ctx: typer.Context) -> CalendarService:
@@ -186,7 +179,3 @@ def free(
 def main() -> None:
     """Run the Typer application."""
     app()
-
-
-if __name__ == "__main__":
-    main()

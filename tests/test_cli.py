@@ -1,3 +1,7 @@
+import runpy
+import sys
+
+import pytest
 from typer.testing import CliRunner
 
 from auto_planning_calendar.cli import app
@@ -185,3 +189,35 @@ def test_free_command_rejects_invalid_window(tmp_path):
 
     assert result.exit_code == 1
     assert "查询失败" in result.output
+
+
+def test_list_without_events_prints_message(tmp_path):
+    result = invoke(tmp_path / "empty.db", "list")
+
+    assert result.exit_code == 0
+    assert "没有找到事件" in result.output
+
+
+def test_export_reports_os_error(tmp_path):
+    db = tmp_path / "calendar.db"
+    invoke(db, "add", "2030-01-02 10:00 项目组会")
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+
+    result = invoke(db, "export", str(blocker / "out.ics"))
+
+    assert result.exit_code == 1
+    assert "导出失败" in result.output
+
+
+def test_module_entrypoint(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["apcal", "--db", str(tmp_path / "main.db"), "list"],
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_module("auto_planning_calendar", run_name="__main__")
+
+    assert exc_info.value.code == 0

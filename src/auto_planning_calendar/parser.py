@@ -92,9 +92,7 @@ def _resolve_date(match: re.Match[str], today: date) -> date:
     except ValueError as exc:
         raise ParseError(f"日期不合法：{match.group(0)}") from exc
 
-    relative = RELATIVE_DAYS.get(match.group(0))
-    if relative is None:
-        raise ParseError(f"无法识别日期：{match.group(0)}")
+    relative = RELATIVE_DAYS[match.group(0)]
     return today + timedelta(days=relative)
 
 

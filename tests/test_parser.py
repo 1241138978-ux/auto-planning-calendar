@@ -53,6 +53,27 @@ def test_next_week_weekday():
     assert event.start == datetime(2026, 12, 28, 10, 0)
 
 
+def test_current_week_weekday():
+    event = parse("本周一 10:00 例会")
+
+    assert event.title == "例会"
+    assert event.start == datetime(2026, 12, 21, 10, 0)
+
+
+def test_month_day_in_past_rolls_to_next_year():
+    event = parse("01月01日 09:00 元旦")
+
+    assert event.title == "元旦"
+    assert event.start == datetime(2027, 1, 1, 9, 0)
+
+
+def test_midnight_period():
+    event = parse("明天凌晨12点 备份")
+
+    assert event.title == "备份"
+    assert event.start == datetime(2026, 12, 23, 0, 0)
+
+
 def test_bare_weekday_keeps_coming_occurrence():
     event = parse("周五 9:00 周会")
 
