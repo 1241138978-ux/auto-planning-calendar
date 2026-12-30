@@ -1,24 +1,165 @@
 # 自动规划日历
 
-基于自然语言输入的本地命令行日历工具，OSSDT-26 课程项目。
+![CI](https://github.com/1241138978-ux/auto-planning-calendar/actions/workflows/ci.yml/badge.svg)
 
-## 项目简介
+一个在终端里使用的本地日历工具：用一句自然语言添加事件，查看日程、搜索、删除、导出 `.ics`，还可以查找每天的空白时段。项目使用 Python 和 `uv` 开发，数据保存在本机 SQLite 中，不需要联网或 API Key。
 
-自动规划日历是一个在终端里使用的轻量日历工具。用户可以用一句自然语言描述事件，例如“明天下午3点 项目组会”，工具会解析日期、时间和标题，把事件保存到本地数据库，并支持查看、搜索、删除和导出 `.ics` 文件。
+## 项目背景与目标
 
-项目不需要联网或 API Key，日期时间解析使用本地规则，数据保存在用户自己的电脑上。
+日常学习里经常需要记下“明天下午3点开会”“这周五交报告”这样的安排。打开日历应用记录步骤比较多，这个项目希望把添加日程压缩成一条命令，同时保留查看、搜索、删除和导出日历等常用功能，适合习惯使用终端的学生和开发者。
 
-## 计划功能
+## 功能
 
-- 使用自然语言添加事件，例如 `apcal add "明天下午3点 项目组会"`
-- 查看今天、本周或全部事件
-- 按关键词搜索事件
-- 按编号删除事件
-- 导出标准 `.ics` 日历文件
+- 用自然语言添加事件，例如 `apcal add "明天下午3点 项目组会"`
+- 按全部、今天或未来 7 天查看事件
+- 按标题关键词搜索事件
+- 按 ID 删除事件
+- 导出标准 `.ics` 文件，可导入其他日历软件
+- 按日期查找满足时长的空闲时段
 
-## 开发状态
+## 支持的自然语言格式
 
-项目处于初始化阶段，功能正在逐步开发中。
+日期部分支持：
+
+- `今天`、`明天`、`后天`、`大后天`
+- `2026-12-25`、`2026/12/25`
+- `12月25日`、`12月25号`（没写年份时，如果日期已经过去会使用下一年）
+- `周五`、`本周五`、`下周一` 等星期表达
+
+时间部分支持：
+
+- `下午3点`、`上午9点半`、`晚上8点15分`
+- `14:30`、`9:00`
+
+没有写日期时默认使用今天。时间必须写明，只写“明天 开会”会提示解析失败。时间段后面的文字会作为事件标题。事件默认持续 60 分钟，可以用 `--duration` 或 `-d` 指定分钟数。
+
+## 安装与运行
+
+环境要求：Python 3.12 及以上版本，以及 [uv](https://docs.astral.sh/uv/)。
+
+从源码运行：
+
+```bash
+git clone https://github.com/1241138978-ux/auto-planning-calendar.git
+cd auto-planning-calendar
+uv sync
+uv run apcal --help
+```
+
+`apcal` 的数据库默认保存在 `~/.auto_planning_calendar/calendar.db`。可以用全局选项 `--db` 或环境变量 `APCAL_DB` 指定其他路径：
+
+```bash
+uv run apcal --db ./my-calendar.db list
+APCAL_DB=./my-calendar.db uv run apcal list
+```
+
+### 构建与安装
+
+```bash
+uv build
+```
+
+构建结果位于 `dist/`，包含 Wheel 和 sdist。可以在独立虚拟环境中安装 Wheel：
+
+```bash
+uv venv /tmp/apcal-venv
+uv pip install --python /tmp/apcal-venv/bin/python dist/auto_planning_calendar-0.1.0-py3-none-any.whl
+/tmp/apcal-venv/bin/apcal --help
+```
+
+## 使用示例
+
+### 添加和查看事件
+
+```bash
+uv run apcal add "2026-12-25 15:00 项目组会"
+uv run apcal add "2026-12-26 10:00 交报告" --duration 30
+uv run apcal list
+```
+
+输出示例：
+
+```text
+已添加事件 #1：项目组会
+时间：2026-12-25 15:00 - 2026-12-25 16:00
+已添加事件 #2：交报告
+时间：2026-12-26 10:00 - 2026-12-26 10:30
+```
+
+`list` 会按开始时间排序，并显示事件 ID、时间和标题。可以用 `list --today` 或 `list --week` 缩小范围。
+
+### 搜索和删除
+
+```bash
+uv run apcal search 项目
+uv run apcal delete 1
+```
+
+### 查找空闲时段
+
+```bash
+uv run apcal free --date 2026-12-25 --start 09:00 --end 18:00 --duration 120
+```
+
+该命令会在 `09:00` 到 `18:00` 之间查找不与其他事件重叠、且长度不少于 120 分钟的空闲时段。没有传入 `--date` 时默认查询今天。
+
+### 导出日历文件
+
+```bash
+uv run apcal export calendar.ics
+```
+
+导出文件使用 iCalendar 格式，包含所有事件。测试和演示可以使用 `--db` 指向临时数据库，避免影响本机默认数据。
+
+## 开发与测试
+
+```bash
+uv sync --frozen
+uv run pytest
+uv run pytest --cov=auto_planning_calendar --cov-branch --cov-report=term-missing
+uv run ruff check .
+uv run ruff format --check .
+uv run pre-commit install
+uv run pre-commit run --all-files
+```
+
+测试覆盖解析器、SQLite 存储、事件服务、`.ics` 导出和 CLI 命令，不依赖真实网络。日期时间解析采用本地规则，不使用外部大模型服务。
+
+持续集成配置在 [.github/workflows/ci.yml](.github/workflows/ci.yml)：推送到 `main` 或向 `main` 提交 Pull Request 时，会运行 pytest、覆盖率、Ruff、pre-commit，并执行 `uv build` 上传 `auto-planning-calendar-package` Artifact。
+
+## 项目结构
+
+```text
+auto-planning-calendar/
+├── .github/workflows/ci.yml
+├── .pre-commit-config.yaml
+├── LICENSE
+├── README.md
+├── pyproject.toml
+├── uv.lock
+├── src/auto_planning_calendar/
+│   ├── __init__.py
+│   ├── __main__.py
+│   ├── models.py       # Event 数据模型
+│   ├── storage.py      # SQLite 存储
+│   ├── parser.py       # 自然语言日期时间解析
+│   ├── service.py      # 日历业务逻辑
+│   ├── ical.py         # iCalendar 导出
+│   └── cli.py          # Typer 命令行入口
+└── tests/
+    ├── test_parser.py
+    ├── test_storage.py
+    ├── test_service.py
+    ├── test_ical.py
+    └── test_cli.py
+```
+
+## 已知限制
+
+- 只支持上面列出的简单中文日期时间表达，不支持“下个月第三个周三”等复杂说法。
+- 不支持重复事件、提醒通知和多时区；事件按本机时间保存。
+- `free` 命令只在一个指定日期的时间窗内查找空闲时段，不跨天搜索。
+- 导出的 `.ics` 使用本地浮动时间，适合个人查看和导入，不针对复杂日历客户端做兼容性适配。
 
 ## 许可证
 
